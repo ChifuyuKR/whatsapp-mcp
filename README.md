@@ -2,7 +2,9 @@
 
 Projet non officiel, sans lien avec WhatsApp, Meta ou Anthropic.
 
-Donne à Claude un accès en lecture seule à vos messages WhatsApp, via Cloudflare Tunnel + Access.
+Donne à une IA un accès en lecture seule à vos messages WhatsApp, de deux façons (au choix ou ensemble) :
+- **Claude, partout** : via Cloudflare Tunnel + Access (sections 1 à 6).
+- **Un modèle local** (qwen3.5:9b, etc.) : via Ollama ou tout serveur compatible OpenAI (section 7).
 
 Claude -> Cloudflare (Access + règle IP) -> tunnel sortant -> `whatsapp-mcp` -> base SQLite.
 Aucun port ouvert chez vous, aucun `ports:` dans le compose.
@@ -12,7 +14,8 @@ Aucun port ouvert chez vous, aucun `ports:` dans le compose.
 - "Lecture seule" vient de ce code (aucun outil d'envoi). La session stockée dans le volume
   `data` donne, elle, un accès complet au compte : protégez la VM, Coolify et les sauvegardes.
 - La base des messages n'est pas chiffrée.
-- Les messages consultés par Claude passent par Anthropic et Cloudflare peut voir le trafic.
+- Avec Claude, les messages consultés passent par Anthropic et Cloudflare peut voir le trafic.
+  Avec un modèle local, ils restent chez vous (sauf si `LLM_URL` désigne un service en ligne).
 - Un message reçu peut contenir des instructions piégées destinées à l'IA. Évitez "Toujours autoriser"
   sur les outils qui envoient ou suppriment (mail, etc.).
 
@@ -53,7 +56,7 @@ L'historique arrive en plusieurs fois et peut être partiel.
 
 ## 5. Claude
 Aucune clé API Anthropic : le connecteur s'ajoute à votre compte Claude et utilise votre abonnement (Pro, par
-exemple) et ses limites.
+exemple) et ses limites. `LLM_API_KEY` ne concerne que le client pour modèles locaux (section 7).
 
 Réglages > Connecteurs > Ajouter un connecteur personnalisé : `https://whatsapp.votredomaine/mcp`,
 puis se connecter avec votre e-mail.
@@ -65,6 +68,38 @@ Demandez à Claude : « Crée une tâche chaque matin à 8 h 30 : avec WhatsApp,
 liste ce que je voulais tester et les personnes qui attendent ma réponse. »
 
 Limite : une réaction emoji de votre part ne compte pas comme une réponse.
+
+## 7. Modèle local
+Le serveur ouvre le port 3001, protégé par un jeton, seulement si `LOCAL_TOKEN` est défini.
+Le tunnel Cloudflare ne doit jamais pointer vers ce port.
+
+1. Générer un jeton, puis le mettre dans `.env` (`LOCAL_TOKEN`) :
+
+       node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+
+2. Démarrer sans Cloudflare :
+
+       docker compose -f compose.yaml -f compose.local.yaml up -d --build whatsapp-mcp
+
+   Avec Cloudflare en plus : même commande sans `whatsapp-mcp` à la fin.
+3. Lier WhatsApp (section 4).
+4. Installer le modèle et discuter :
+
+       ollama pull qwen3.5:9b
+       npm ci
+       npm run chat
+       npm run chat -- "Résume mes notes de la semaine"
+
+Autre modèle ou serveur (LM Studio, llama.cpp, vLLM...) : changer `LLM_MODEL` et `LLM_URL`.
+Le modèle doit savoir **appeler des outils**. Prévoyez au moins 16 000 jetons de contexte : avec Ollama,
+définir `OLLAMA_CONTEXT_LENGTH=16384` avant de le démarrer, sinon les longs résultats sont tronqués.
+Un petit modèle se trompe plus souvent : vérifiez les réponses importantes.
+
+Tout client MCP "Streamable HTTP" convient aussi : URL `http://127.0.0.1:3001/mcp`, en-tête
+`Authorization: Bearer <LOCAL_TOKEN>`.
+
+Le port n'écoute que sur la machine qui héberge Docker. Pour y accéder depuis une autre, préférez un tunnel
+SSH (`ssh -L 3001:127.0.0.1:3001 vm`) : en HTTP simple, le jeton et les messages circulent en clair.
 
 ## Dépannage
 - **Session fermée** : supprimer le dossier `auth` du volume `data`, redéployer, relier.
@@ -85,9 +120,11 @@ code ou en faire un usage commercial demande l'accord écrit de Chifuyu.**
 
 | Fichier | Rôle |
 |---|---|
-| `src/index.js` | Démarrage |
+| `src/index.js` | Démarrage, choix des accès (Cloudflare et/ou local) |
 | `src/app.js` | Outils MCP et contrôle d'accès |
 | `src/whatsapp.js` | Connexion à WhatsApp, en réception seulement |
 | `src/ingest.js` | Tri des messages reçus avant stockage |
 | `src/db.js` | Base SQLite et recherches |
+| `src/chat.js` | Discussion avec un modèle local (`npm run chat`) |
 | `compose.yaml` | Serveur et tunnel Cloudflare |
+| `compose.local.yaml` | Ajoute l'accès pour un modèle local |
