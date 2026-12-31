@@ -23,5 +23,18 @@ jobs:
       - run: npm ci
       - run: npm test
 
+      - name: Vérifier les fichiers Compose
+        env:
+          LOCAL_TOKEN: jeton-de-test-pour-la-ci-uniquement
+        run: |
+          docker compose -f compose.yaml config -q
+          docker compose -f compose.yaml -f compose.local.yaml config -q
+
       - name: Construire l'image
         run: docker build -t whatsapp-mcp .
+
+      # Sans configuration, le serveur doit refuser de démarrer
+      - name: Vérifier le refus sans accès configuré
+        run: |
+          if docker run --rm whatsapp-mcp > sortie.txt 2>&1; then exit 1; fi
+          grep "Aucun accès configuré" sortie.txt
