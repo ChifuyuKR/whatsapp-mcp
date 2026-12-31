@@ -1,0 +1,26 @@
+services:
+  whatsapp-mcp:
+    build: .
+    restart: unless-stopped
+    environment:
+      CF_TEAM_DOMAIN: ${CF_TEAM_DOMAIN:?}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:?}
+      ALLOWED_EMAIL: ${ALLOWED_EMAIL:?}
+      PAIRING_NUMBER: ${PAIRING_NUMBER:-}
+    volumes: [data:/data]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # aucun "ports:" : rien n'est exposé sur la VM
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?}
+    depends_on: [whatsapp-mcp]
+
+volumes:
+  data:
