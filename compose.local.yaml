@@ -1,0 +1,6 @@
+# Accès pour un modèle local, à ajouter à compose.yaml (voir README, section 7)
+services:
+  whatsapp-mcp:
+    environment:
+      LOCAL_TOKEN: ${LOCAL_TOKEN:?}
+    ports: ["127.0.0.1:3001:3001"]

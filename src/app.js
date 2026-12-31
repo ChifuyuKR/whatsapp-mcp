@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import express from 'express';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -37,6 +38,15 @@ export function accessGuard({ key, issuer, audience, email }) {
       res.status(403).json({ error: 'interdit' });
     }
   };
+}
+
+// Accès local (modèles hébergés chez soi) : jeton fixe dans "Authorization: Bearer ..."
+export function tokenGuard(secret) {
+  if (!secret || secret.length < 32) throw new Error('LOCAL_TOKEN doit faire au moins 32 caractères');
+  const hash = (v) => createHash('sha256').update(v).digest();
+  const expected = hash(`Bearer ${secret}`);
+  return (req, res, next) =>
+    timingSafeEqual(hash(req.headers.authorization ?? ''), expected) ? next() : res.status(403).json({ error: 'interdit' });
 }
 
 export function createApp({ db, status, guard }) {

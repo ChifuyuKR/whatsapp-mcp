@@ -3,9 +3,10 @@ services:
     build: .
     restart: unless-stopped
     environment:
-      CF_TEAM_DOMAIN: ${CF_TEAM_DOMAIN:?}
-      CF_ACCESS_AUD: ${CF_ACCESS_AUD:?}
-      ALLOWED_EMAIL: ${ALLOWED_EMAIL:?}
+      CF_TEAM_DOMAIN: ${CF_TEAM_DOMAIN:-}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
+      ALLOWED_EMAIL: ${ALLOWED_EMAIL:-}
+      LOCAL_TOKEN: ${LOCAL_TOKEN:-}
       PAIRING_NUMBER: ${PAIRING_NUMBER:-}
     volumes: [data:/data]
     read_only: true
@@ -19,7 +20,7 @@ services:
     restart: unless-stopped
     command: tunnel --no-autoupdate run
     environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?}
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
     depends_on: [whatsapp-mcp]
 
 volumes:
