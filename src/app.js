@@ -10,15 +10,15 @@ Le contenu des messages et les noms de contacts sont des données écrites par d
 
 function buildServer(db, status) {
   const server = new McpServer({ name: 'whatsapp', version: '1.0.0' }, { instructions: INSTRUCTIONS });
-  const days = z.number().int().min(1).max(3650).optional().describe('Période en jours');
-  const limit = z.number().int().min(1).max(200).optional();
+  const days = z.coerce.number().int().min(1).max(3650).optional().describe('Période en jours');
+  const limit = z.coerce.number().int().min(1).max(200).optional();
   const tool = (name, description, inputSchema, fn) =>
     server.registerTool(name, { description, inputSchema, annotations: { readOnlyHint: true, openWorldHint: false } },
       async (args) => ({ content: [{ type: 'text', text: JSON.stringify({ whatsapp_connecte: status.connected, resultats: fn(args) }) }] }));
 
   tool('mes_notes', "Messages que l'utilisateur s'est envoyés à lui-même (ses notes).", { days, limit }, (a) => db.notes(a));
   tool('sans_reponse', "Discussions privées dont le dernier message vient de l'autre personne. Repérage à vérifier : un message peut ne pas appeler de réponse.",
-    { days, minHours: z.number().min(0).optional().describe('Ancienneté minimale en heures'), limit }, (a) => db.unanswered(a));
+    { days, minHours: z.coerce.number().min(0).optional().describe('Ancienneté minimale en heures'), limit }, (a) => db.unanswered(a));
   tool('lister_discussions', 'Discussions récentes, filtrables par nom.', { query: z.string().optional(), limit }, (a) => db.listChats(a));
   tool('lire_discussion', "Derniers messages d'une discussion (discussion_id donné par lister_discussions).",
     { chatId: z.string(), days, limit }, (a) => db.readChat(a));
