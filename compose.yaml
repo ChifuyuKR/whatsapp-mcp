@@ -7,7 +7,14 @@ services:
       CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
       ALLOWED_EMAIL: ${ALLOWED_EMAIL:-}
       LOCAL_TOKEN: ${LOCAL_TOKEN:-}
+      AGENT_LLM_URL: ${AGENT_LLM_URL:-}
+      AGENT_TIMEOUT: ${AGENT_TIMEOUT:-}
+      CLOUDFLARE_RAPPORT_SEUL: ${CLOUDFLARE_RAPPORT_SEUL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
       PAIRING_NUMBER: ${PAIRING_NUMBER:-}
+    # pour joindre un modèle installé sur la machine hôte
+    extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: [data:/data]
     read_only: true
     tmpfs: [/tmp]

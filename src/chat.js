@@ -3,51 +3,12 @@ import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { createAgent } from './agent.js';
 
-const MAX_STEPS = 8;
-const MAX_CHARS = 16000; // garde les résultats dans le contexte d'un petit modèle
-
-export async function createChat({ mcpUrl, token, llmUrl, model, apiKey }) {
+export async function createChat({ mcpUrl, token, ...llm }) {
   const client = new Client({ name: 'whatsapp-chat', version: '1.0.0' });
   await client.connect(new StreamableHTTPClientTransport(new URL(mcpUrl), { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
-  const tools = (await client.listTools()).tools.map((t) => ({
-    type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema },
-  }));
-  const messages = [{ role: 'system', content: `${client.getInstructions() ?? ''}
-Date et heure : ${new Date().toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' })}.
-Utilise les outils pour lire les messages, n'invente jamais leur contenu. Réponds en français, brièvement.` }];
-
-  async function callTool({ function: { name, arguments: raw } }) {
-    try {
-      const args = typeof raw === 'string' ? JSON.parse(raw || '{}') : raw ?? {};
-      // Les petits modèles remplissent souvent les champs facultatifs avec null ou ""
-      for (const k of Object.keys(args)) if (args[k] === null || args[k] === '') delete args[k];
-      const text = (await client.callTool({ name, arguments: args })).content.map((c) => c.text ?? '').join('\n');
-      return text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS)}\n[résultat tronqué : réduire days ou limit]` : text;
-    } catch (e) {
-      return `Erreur : ${e.message}`; // renvoyée au modèle, qui peut corriger son appel
-    }
-  }
-
-  return {
-    close: () => client.close(),
-    async ask(question) {
-      messages.push({ role: 'user', content: question });
-      for (let i = 0; i < MAX_STEPS; i++) {
-        const res = await fetch(`${llmUrl.replace(/\/$/, '')}/chat/completions`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', ...(apiKey && { authorization: `Bearer ${apiKey}` }) },
-          body: JSON.stringify({ model, messages, tools }),
-        });
-        if (!res.ok) throw new Error(`Le modèle a répondu ${res.status} : ${(await res.text()).slice(0, 300)}`);
-        const { role, content, tool_calls } = (await res.json()).choices[0].message;
-        messages.push({ role, content: content ?? '', ...(tool_calls?.length && { tool_calls }) });
-        if (!tool_calls?.length) return (content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
-        for (const c of tool_calls) messages.push({ role: 'tool', tool_call_id: c.id, content: await callTool(c) });
-      }
-      throw new Error(`Pas de réponse après ${MAX_STEPS} étapes.`);
-    },
-  };
+  return { ask: await createAgent({ client, ...llm }), close: () => client.close() };
 }
 
 async function main() {

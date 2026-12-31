@@ -1,6 +1,7 @@
 import { createRemoteJWKSet } from 'jose';
 import { openDb } from './db.js';
-import { createApp, accessGuard, tokenGuard } from './app.js';
+import { createApp, buildServer, accessGuard, tokenGuard } from './app.js';
+import { createSubagent } from './subagent.js';
 import { startWhatsApp } from './whatsapp.js';
 
 const fail = (m) => { console.error(m); process.exit(1); };
@@ -23,11 +24,24 @@ if (env('LOCAL_TOKEN')) {
 }
 if (!guards.length) fail(`Aucun accès configuré : définir ${CF.join(', ')} et/ou LOCAL_TOKEN.`);
 
+// Sous-agent facultatif : un modèle local qui rend des rapports à l'agent central
+const llmUrl = env('AGENT_LLM_URL');
+const reportOnly = env('CLOUDFLARE_RAPPORT_SEUL') === '1';
+if (reportOnly && !llmUrl) fail('CLOUDFLARE_RAPPORT_SEUL=1 demande AGENT_LLM_URL.');
+const seconds = Number(env('AGENT_TIMEOUT') || 90);
+if (!(seconds > 0)) fail('AGENT_TIMEOUT doit être un nombre de secondes.');
+
 process.umask(0o077);
 const data = process.env.DATA_DIR ?? '/data';
 const db = openDb(`${data}/messages.db`);
 const status = { connected: false };
+const subagent = llmUrl && createSubagent({
+  buildServer: () => buildServer(db, status),
+  llm: { llmUrl, model: env('LLM_MODEL') || 'qwen3.5:9b', apiKey: env('LLM_API_KEY') },
+  timeoutMs: seconds * 1000,
+});
+if (subagent) console.log('Sous-agent activé.');
 for (const [port, name, guard] of guards) {
-  createApp({ db, status, guard }).listen(port, (e) => (e ? fail(e.message) : console.log(`Accès ${name} prêt (port ${port}).`)));
+  createApp({ db, status, guard, subagent, reportOnly: reportOnly && name === 'Cloudflare' }).listen(port, (e) => (e ? fail(e.message) : console.log(`Accès ${name} prêt (port ${port}).`)));
 }
 await startWhatsApp(db, `${data}/auth`, status);
